@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>109Byte · Flujo de Ejecución</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /*
+      PALETA:
+        Jet Black   #141414   → fondo general
+        Deep Slate  #36565F   → superficies / bordes base
+        Ocean Steel #5F8190   → bordes activos / acento
+        Cloud Mist  #E2F0F0   → texto activo / highlight
+        Pure White  #FFFFFF   → elemento destacado máximo
+    */
+
+    body {
+      background: #141414;
+      font-family: 'Inter', sans-serif;
+      color: #5F8190;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* main content row */
+    .content-row {
+      display: flex;
+      flex-direction: row;
+      align-items: flex-start;
+      width: 100%;
+      max-width: 1400px;
+      gap: 1.5rem;
+      padding: 0 1rem 3rem;
+    }
+
+    /* ── HEADER ─────────────────────────────────── */
+    header {
+      padding: 2rem 1rem .7rem;
+      text-align: center;
+    }
+    header h1 {
+      font-size: clamp(1.6rem, 3vw, 2.3rem);
+      font-weight: 700;
+      color: #E2F0F0;
+      letter-spacing: .08em;
+    }
+    header p {
+      margin-top: .25rem;
+      font-size: .75rem;
+      letter-spacing: .2em;
+      text-transform: uppercase;
+      color: #36565F;
+    }
+    .h-rule {
+      width: 50px; height: 1px;
+      background: #36565F;
+      margin: .9rem auto 0;
+    }
+
+    /* ── CONTROLS ───────────────────────────────── */
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: .9rem;
+      padding: 1rem 1rem 1.3rem;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .btn {
+      padding: .4rem 1.15rem;
+      border-radius: 5px;
+      border: 1px solid #36565F;
+      background: transparent;
+      color: #5F8190;
+      font-family: inherit;
+      font-size: .76rem;
+      font-weight: 600;
+      cursor: pointer;
+      letter-spacing: .04em;
+      transition: border-color .2s, color .2s;
+    }
+    .btn:hover       { border-color: #5F8190; color: #E2F0F0; }
+    .btn.running     { border-color: #E2F0F0; color: #E2F0F0; }
+
+    .speed-wrap {
+      display: flex; align-items: center; gap: .4rem;
+      font-size: .72rem; color: #36565F;
+    }
+    .speed-wrap input { accent-color: #5F8190; width: 75px; }
+
+    #stepLabel {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: .7rem;
+      padding: .28rem .8rem;
+      border-radius: 4px;
+      border: 1px solid #252525;
+      background: #1a1a1a;
+      color: #36565F;
+      min-width: 200px;
+      text-align: center;
+      transition: border-color .3s, color .3s;
+    }
+    #stepLabel.active { border-color: #5F8190; color: #E2F0F0; }
+
+    /* ── DIAGRAM ─────────────────────────────────── */
+    .diagram-wrap {
+      width: 100%;
+      max-width: 1100px;
+      padding: 0 1.5rem;
+    }
+    svg#main {
+      width: 100%;
+      height: auto;
+      display: block;
+      overflow: visible;
+    }
+
+    /* SVG DEFAULTS ──────────── */
+    /* Node */
+    .node-rect {
+      fill: #1a2830;
+      stroke: #2a3e46;
+      stroke-width: 1;
+    }
+    .node-text {
+      font-family: 'Inter', sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      fill: #36565F;
+      text-anchor: middle;
+      dominant-baseline: middle;
+    }
+    .node-dot { fill: #2a3e46; }
+
+    /* Node ACTIVE */
+    .node-rect.active { fill: #36565F; stroke: #E2F0F0; }
+    .node-text.active { fill: #E2F0F0; }
+    .node-dot.active  { fill: #E2F0F0; }
+
+    /* Lifeline */
+    .lifeline { stroke: #1e2e33; stroke-width: 1; }
+    .lifeline.active { stroke: #36565F; }
+
+    /* Arrow */
+    .arrow {
+      fill: none;
+      stroke: #222e32;
+      stroke-width: 1.5;
+      transition: stroke .35s, stroke-width .35s;
+    }
+    .arrow.dashed {
+      stroke-dasharray: 6 5;
+      stroke: #222e32;
+    }
+    .arrow.active {
+      stroke: #5F8190;
+      stroke-width: 2;
+    }
+    .arrow.active.animated {
+      stroke-dasharray: 9 7;
+      animation: march .5s linear infinite;
+    }
+    @keyframes march { to { stroke-dashoffset: -32; } }
+
+    /* Arrow label */
+    .arrow-lbl {
+      font-family: 'Inter', sans-serif;
+      font-size: 10.5px;
+      fill: #2a3e46;
+      text-anchor: middle;
+      dominant-baseline: auto;
+    }
+    .arrow-lbl.active { fill: #5F8190; }
+
+    /* Badge */
+    .badge-circle {
+      fill: #1a2830;
+      stroke: #2a3e46;
+      stroke-width: 1;
+    }
+    .badge-text {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      fill: #2a3e46;
+      text-anchor: middle;
+      dominant-baseline: middle;
+    }
+    .badge-circle.active { fill: #E2F0F0; stroke: #E2F0F0; }
+    .badge-text.active   { fill: #141414; }
+
+    /* Analysis box */
+    .analysis-rect {
+      fill: #151e22;
+      stroke: #2a3e46;
+      stroke-width: 1;
+      stroke-dasharray: 5 4;
+    }
+    .analysis-rect.active { fill: #263840; stroke: #5F8190; }
+    .analysis-title {
+      font-family: 'Inter', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      fill: #36565F;
+      text-anchor: middle;
+      dominant-baseline: middle;
+    }
+    .analysis-title.active { fill: #E2F0F0; }
+    .analysis-sub {
+      font-family: 'Inter', sans-serif;
+      font-size: 11px;
+      fill: #2e4550;
+      text-anchor: middle;
+      dominant-baseline: middle;
+    }
+    .analysis-sub.active { fill: #5F8190; }
+
+    /* SVG markers */
+    #arr-def path { fill: #2a3e46; }
+    #arr-act path { fill: #5F8190; }
+
+    /* ── TRACKER ─────────────────────────────────── */
+    .tracker {
+      width: 100%;
+      max-width: 500px;
+      padding: 1.2rem 1.5rem 3rem;
+      display: flex;
+      flex-direction: column;
+      gap: .38rem;
+    }
+    .ti {
+      display: flex;
+      align-items: center;
+      gap: .7rem;
+      padding: .44rem .8rem;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all .3s;
+    }
+    .ti:hover  { background: rgba(95,129,144,.05); border-color: #2a3e46; }
+    .ti.active { border-color: #5F8190; background: rgba(95,129,144,.10); }
+    .ti.done   { border-color: #1e2e33; background: rgba(54,86,95,.04); }
+
+    .ti-n {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: .72rem; font-weight: 700;
+      width: 22px; height: 22px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      border: 1px solid #2a3e46;
+      color: #2a3e46;
+      flex-shrink: 0;
+      transition: all .3s;
+    }
+    .ti.active .ti-n { border-color: #5F8190; color: #E2F0F0; }
+    .ti.done   .ti-n { border-color: #36565F; color: #5F8190; background: rgba(54,86,95,.15); }
+
+    .ti-t { font-size: .79rem; color: #2a3e46; flex: 1; transition: color .3s; line-height: 1.4; }
+    .ti.active .ti-t { color: #E2F0F0; }
+    .ti.done   .ti-t { color: #5F8190; }
+
+    .ti-d {
+      width: 5px; height: 5px; border-radius: 50%;
+      background: #1e2e33; flex-shrink: 0;
+      transition: background .3s;
+    }
+    .ti.active .ti-d { background: #5F8190; }
+    .ti.done   .ti-d { background: #36565F; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>109Byte</h1>
+  <p>Flujo de Ejecución</p>
+  <div class="h-rule"></div>
+</header>
+
+<div class="controls">
+  <button class="btn" id="btnPlay">▶ Iniciar</button>
+  <button class="btn" id="btnReset">↺ Reiniciar</button>
+  <span class="speed-wrap">
+    <span>Vel:</span>
+    <input type="range" id="speedRange" min="0.3" max="2.5" step="0.1" value="1" />
+    <span id="speedVal">×1.0</span>
+  </span>
+  <span id="stepLabel">Listo para iniciar</span>
+</div>
+
+<div class="content-row">
+<div class="diagram-wrap">
+<!--
+  ViewBox 1000 × 500
+  6 cols (cx): 83, 233, 383, 533, 700, 883
+  Node: width=118, height=34, cx centered
+  Top nodes  y=10..44
+  Bottom     y=452..486
+  Lifelines  y=44..452
+-->
+<svg id="main" viewBox="0 0 1000 630" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arr-def" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path d="M0,0 L0,7 L7,3.5z"/>
+    </marker>
+    <marker id="arr-act" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path d="M0,0 L0,7 L7,3.5z"/>
+    </marker>
+  </defs>
+
+  <!-- LIFELINES — extended to y=572 -->
+  <line id="ll-1" class="lifeline" x1="83"  y1="44" x2="83"  y2="572"/>
+  <line id="ll-2" class="lifeline" x1="233" y1="44" x2="233" y2="572"/>
+  <line id="ll-3" class="lifeline" x1="383" y1="44" x2="383" y2="572"/>
+  <line id="ll-4" class="lifeline" x1="533" y1="44" x2="533" y2="572"/>
+  <line id="ll-5" class="lifeline" x1="700" y1="44" x2="700" y2="572"/>
+  <line id="ll-6" class="lifeline" x1="883" y1="44" x2="883" y2="572"/>
+
+  <!-- ANALYSIS BOX: x=405..635, y=248..408, cx=520 -->
+  <rect id="ab-rect" class="analysis-rect" x="405" y="248" width="230" height="160" rx="6"/>
+  <text id="ab-t1" class="analysis-title" x="520" y="283">Análisis de Proporción</text>
+  <text id="ab-t2" class="analysis-title" x="520" y="301">y Tendencia</text>
+  <line x1="420" y1="316" x2="620" y2="316" stroke="#2a3e46" stroke-width="0.5"/>
+  <text id="ab-s1" class="analysis-sub"   x="520" y="340">¿Hay anomalías?</text>
+  <text id="ab-s2" class="analysis-sub"   x="520" y="360">¿Es el dato coherente?</text>
+  <text id="ab-s3" class="analysis-sub"   x="520" y="390">→ Validación automática</text>
+
+  <!-- ARROWS -->
+  <!-- Step 1: SCADA → PowerShell -->
+  <path id="p1" class="arrow" d="M83,75 L83,115 L233,115" marker-end="url(#arr-def)"/>
+  <!-- Step 2: PowerShell → OCR -->
+  <path id="p2" class="arrow" d="M233,140 L233,160 L383,160" marker-end="url(#arr-def)"/>
+  <!-- Step 3: OCR → 109-PHI -->
+  <path id="p3" class="arrow" d="M383,185 L383,205 L533,205" marker-end="url(#arr-def)"/>
+  <!-- Step 4: PHI self-loop — curves RIGHT outside the analysis box (right edge=635) -->
+  <path id="p4" class="arrow" d="M533,272 C660,295 660,348 533,372" marker-end="url(#arr-def)"/>
+  <!-- Step 5: PHI → SQL — spread down -->
+  <path id="p5" class="arrow" d="M533,420 L533,450 L700,450" marker-end="url(#arr-def)"/>
+  <!-- Step 6: SQL → Power BI — spread down -->
+  <path id="p6" class="arrow" d="M700,478 L700,498 L883,498" marker-end="url(#arr-def)"/>
+  <!-- Step 7: PHI → Email alert — further down -->
+  <path id="p7" class="arrow dashed" d="M533,528 L700,528 L700,534" marker-end="url(#arr-def)"/>
+
+  <!-- ARROW LABELS -->
+  <!-- lbl y = 2px above horizontal segment -->
+  <text id="lbl-1" class="arrow-lbl" x="158" y="107">Captura de Imagen en Tiempo Real</text>
+  <text id="lbl-2" class="arrow-lbl" x="308" y="152">Envío para Lectura de Datos</text>
+  <text id="lbl-3" class="arrow-lbl" x="458" y="198">Datos Crudos (Texto / Números)</text>
+  <!-- lbl-4 placed to the RIGHT of the analysis box, beside badge-4 -->
+  <text id="lbl-4" class="arrow-lbl" x="672" y="302">Análisis</text>
+  <text id="lbl-4b" class="arrow-lbl" x="672" y="316">Interno</text>
+  <text id="lbl-5" class="arrow-lbl" x="616" y="442">Data Limpio → Insight</text>
+  <text id="lbl-6" class="arrow-lbl" x="791" y="490">Actualización Dashboard</text>
+  <text id="lbl-7" class="arrow-lbl" x="616" y="520">Alerta por Email / Reporte de Anomalía</text>
+
+  <!-- STEP BADGES — BELOW the label, on the arrow segment -->
+  <circle id="b1" class="badge-circle" cx="158" cy="126" r="12"/>
+  <text   id="bt1" class="badge-text"  x="158" y="126">1</text>
+
+  <circle id="b2" class="badge-circle" cx="308" cy="171" r="12"/>
+  <text   id="bt2" class="badge-text"  x="308" y="171">2</text>
+
+  <circle id="b3" class="badge-circle" cx="458" cy="216" r="12"/>
+  <text   id="bt3" class="badge-text"  x="458" y="216">3</text>
+
+  <!-- badge-4: RIGHT of analysis box (box right=635), on the loop curve -->
+  <circle id="b4" class="badge-circle" cx="668" cy="332" r="12"/>
+  <text   id="bt4" class="badge-text"  x="668" y="332">4</text>
+
+  <circle id="b5" class="badge-circle" cx="616" cy="461" r="12"/>
+  <text   id="bt5" class="badge-text"  x="616" y="461">5</text>
+
+  <circle id="b6" class="badge-circle" cx="791" cy="509" r="12"/>
+  <text   id="bt6" class="badge-text"  x="791" y="509">6</text>
+
+  <circle id="b7" class="badge-circle" cx="616" cy="539" r="12"/>
+  <text   id="bt7" class="badge-text"  x="616" y="539">7</text>
+
+  <!-- TOP NODES (cx, cy=27) -->
+  <!-- col-1 cx=83 -->
+  <rect   id="nt1"  class="node-rect" x="24"  y="10" width="118" height="34" rx="5"/>
+  <circle id="nd1"  class="node-dot"  cx="40"  cy="27" r="3"/>
+  <text   id="ntx1" class="node-text" x="83"  y="27">Imagen SCADA/IP</text>
+
+  <!-- col-2 cx=233 -->
+  <rect   id="nt2"  class="node-rect" x="174" y="10" width="118" height="34" rx="5"/>
+  <circle id="nd2"  class="node-dot"  cx="190" cy="27" r="3"/>
+  <text   id="ntx2" class="node-text" x="233" y="27">PowerShell Engine</text>
+
+  <!-- col-3 cx=383 -->
+  <rect   id="nt3"  class="node-rect" x="324" y="10" width="118" height="34" rx="5"/>
+  <circle id="nd3"  class="node-dot"  cx="340" cy="27" r="3"/>
+  <text   id="ntx3" class="node-text" x="383" y="27">OCR</text>
+
+  <!-- col-4 cx=533 -->
+  <rect   id="nt4"  class="node-rect" x="474" y="10" width="118" height="34" rx="5"/>
+  <circle id="nd4"  class="node-dot"  cx="490" cy="27" r="3"/>
+  <text   id="ntx4" class="node-text" x="533" y="20">109-PHI</text>
+  <text   id="ntx4b" class="node-text" x="533" y="35">Núcleo</text>
+
+  <!-- col-5 cx=700 -->
+  <rect   id="nt5"  class="node-rect" x="641" y="10" width="118" height="34" rx="5"/>
+  <circle id="nd5"  class="node-dot"  cx="657" cy="27" r="3"/>
+  <text   id="ntx5" class="node-text" x="700" y="27">SQL Server</text>
+
+  <!-- col-6 cx=883 -->
+  <rect   id="nt6"  class="node-rect" x="824" y="10" width="118" height="34" rx="5"/>
+  <circle id="nd6"  class="node-dot"  cx="840" cy="27" r="3"/>
+  <text   id="ntx6" class="node-text" x="883" y="27">Power BI Visual</text>
+
+  <!-- BOTTOM NODES moved to y=572 (cy=589) -->
+  <rect   id="nb1"  class="node-rect" x="24"  y="572" width="118" height="34" rx="5"/>
+  <circle id="nd1b" class="node-dot"  cx="40"  cy="589" r="3"/>
+  <text   id="nbx1" class="node-text" x="83"  y="589">Imagen SCADA/IP</text>
+
+  <rect   id="nb2"  class="node-rect" x="174" y="572" width="118" height="34" rx="5"/>
+  <circle id="nd2b" class="node-dot"  cx="190" cy="589" r="3"/>
+  <text   id="nbx2" class="node-text" x="233" y="589">PowerShell Engine</text>
+
+  <rect   id="nb3"  class="node-rect" x="324" y="572" width="118" height="34" rx="5"/>
+  <circle id="nd3b" class="node-dot"  cx="340" cy="589" r="3"/>
+  <text   id="nbx3" class="node-text" x="383" y="589">OCR</text>
+
+  <rect   id="nb4"  class="node-rect" x="474" y="572" width="118" height="34" rx="5"/>
+  <circle id="nd4b" class="node-dot"  cx="490" cy="589" r="3"/>
+  <text   id="ntx4c" class="node-text" x="533" y="581">109-PHI</text>
+  <text   id="ntx4d" class="node-text" x="533" y="596">Núcleo</text>
+
+  <rect   id="nb5"  class="node-rect" x="641" y="572" width="118" height="34" rx="5"/>
+  <circle id="nd5b" class="node-dot"  cx="657" cy="589" r="3"/>
+  <text   id="nbx5" class="node-text" x="700" y="589">SQL Server</text>
+
+  <rect   id="nb6"  class="node-rect" x="824" y="572" width="118" height="34" rx="5"/>
+  <circle id="nd6b" class="node-dot"  cx="840" cy="589" r="3"/>
+  <text   id="nbx6" class="node-text" x="883" y="589">Power BI Visual</text>
+
+  <!-- EMAIL node at col-5 bottom -->
+  <rect id="email-rect" class="node-rect" x="641" y="572" width="118" height="34" rx="5"/>
+  <text id="email-icon" class="node-text" x="700" y="581">✉  Email / Alerta</text>
+  <text id="email-sub"  class="analysis-sub" x="700" y="596">Reporte de Anomalía</text>
+</svg>
+</div>
+
+<!-- RIGHT SIDE TRACKER -->
+<div class="tracker">
+  <div class="tracker-title">Paso a Paso</div>
+  <div class="ti" id="ti-1"><div class="ti-n">1</div><div class="ti-t">SCADA → PowerShell &middot; <em>Captura de Imagen</em></div><div class="ti-d"></div></div>
+  <div class="ti" id="ti-2"><div class="ti-n">2</div><div class="ti-t">PowerShell → OCR &middot; <em>Envío para Lectura</em></div><div class="ti-d"></div></div>
+  <div class="ti" id="ti-3"><div class="ti-n">3</div><div class="ti-t">OCR → 109-PHI &middot; <em>Datos Crudos</em></div><div class="ti-d"></div></div>
+  <div class="ti" id="ti-4"><div class="ti-n">4</div><div class="ti-t">109-PHI &middot; <em>Análisis de Proporción y Tendencia</em></div><div class="ti-d"></div></div>
+  <div class="ti" id="ti-5"><div class="ti-n">5</div><div class="ti-t">PHI → SQL &middot; <em>Almacenamiento Data Limpio</em></div><div class="ti-d"></div></div>
+  <div class="ti" id="ti-6"><div class="ti-n">6</div><div class="ti-t">SQL → Power BI &middot; <em>Actualización Dashboard</em></div><div class="ti-d"></div></div>
+  <div class="ti" id="ti-7"><div class="ti-n">7</div><div class="ti-t">109-PHI &middot; <em>Alerta por Email / Reporte de Anomalía</em></div><div class="ti-d"></div></div>
+</div>
+
+<script>
+const STEPS = [
+  {
+    id:1, label:'Paso 1 · Captura SCADA',
+    nodes:['nt1','nt2','nb1','nb2'], dots:['nd1','nd2','nd1b','nd2b'],
+    txts:['ntx1','ntx2','nbx1','nbx2'], lls:['ll-1','ll-2'],
+    path:'p1', badge:['b1','bt1'], lbls:['lbl-1'], analysis:false, dashed:false,
+  },
+  {
+    id:2, label:'Paso 2 · Envío al OCR',
+    nodes:['nt2','nt3','nb2','nb3'], dots:['nd2','nd3','nd2b','nd3b'],
+    txts:['ntx2','ntx3','nbx2','nbx3'], lls:['ll-2','ll-3'],
+    path:'p2', badge:['b2','bt2'], lbls:['lbl-2'], analysis:false, dashed:false,
+  },
+  {
+    id:3, label:'Paso 3 · Datos Crudos → 109-PHI',
+    nodes:['nt3','nt4','nb3','nb4'], dots:['nd3','nd4','nd3b','nd4b'],
+    txts:['ntx3','ntx4','ntx4b','nbx3','ntx4c','ntx4d'], lls:['ll-3','ll-4'],
+    path:'p3', badge:['b3','bt3'], lbls:['lbl-3'], analysis:false, dashed:false,
+  },
+  {
+    id:4, label:'Paso 4 · Análisis 109-PHI',
+    nodes:['nt4','nb4'], dots:['nd4','nd4b'],
+    txts:['ntx4','ntx4b','ntx4c','ntx4d'], lls:['ll-4'],
+    path:'p4', badge:['b4','bt4'], lbls:['lbl-4','lbl-4b'], analysis:true, dashed:false,
+  },
+  {
+    id:5, label:'Paso 5 · SQL Almacenamiento',
+    nodes:['nt4','nt5','nb4','nb5'], dots:['nd4','nd5','nd4b','nd5b'],
+    txts:['ntx4','ntx4b','ntx5','ntx4c','ntx4d','nbx5'], lls:['ll-4','ll-5'],
+    path:'p5', badge:['b5','bt5'], lbls:['lbl-5'], analysis:false, dashed:false,
+  },
+  {
+    id:6, label:'Paso 6 · Dashboard Power BI',
+    nodes:['nt5','nt6','nb5','nb6'], dots:['nd5','nd6','nd5b','nd6b'],
+    txts:['ntx5','ntx6','nbx5','nbx6'], lls:['ll-5','ll-6'],
+    path:'p6', badge:['b6','bt6'], lbls:['lbl-6'], analysis:false, dashed:false,
+  },
+  {
+    id:7, label:'Paso 7 · Alerta Email enviada',
+    nodes:['nt4','nb4','email-rect'], dots:['nd4','nd4b'],
+    txts:['ntx4','ntx4b','ntx4c','ntx4d','email-icon','email-sub'], lls:['ll-4','ll-5'],
+    path:'p7', badge:['b7','bt7'], lbls:['lbl-7'], analysis:false, dashed:true,
+  },
+];
+
+function q(id){ return document.getElementById(id); }
+function setA(id, on){ const e=q(id); if(e) on?e.classList.add('active'):e.classList.remove('active'); }
+
+function applyStep(s, on){
+  s.nodes.forEach(id=>setA(id,on));
+  s.dots.forEach(id=>setA(id,on));
+  s.txts.forEach(id=>setA(id,on));
+  s.lls.forEach(id=>setA(id,on));
+  s.lbls.forEach(id=>setA(id,on));
+  setA(s.badge[0],on); setA(s.badge[1],on);
+  if(s.analysis) ['ab-rect','ab-t1','ab-t2','ab-s1','ab-s2','ab-s3'].forEach(id=>setA(id,on));
+  const p=q(s.path);
+  if(on){
+    p.classList.add('active');
+    if(!s.dashed) p.classList.add('animated');
+    p.setAttribute('marker-end','url(#arr-act)');
+  } else {
+    p.classList.remove('active','animated');
+    p.setAttribute('marker-end','url(#arr-def)');
+    if(s.dashed) p.classList.add('dashed');
+  }
+}
+
+function dimPrev(s){
+  applyStep(s, false);
+  q('ti-'+s.id).classList.remove('active');
+  q('ti-'+s.id).classList.add('done');
+}
+
+function resetAll(){
+  STEPS.forEach(s=>applyStep(s,false));
+  document.querySelectorAll('.ti').forEach(e=>e.classList.remove('active','done'));
+  q('stepLabel').textContent='Listo para iniciar';
+  q('stepLabel').classList.remove('active');
+}
+
+let cur=-1, timer=null, playing=false, interval=2000;
+
+function advance(){
+  cur++;
+  if(cur>=STEPS.length){ finish(); return; }
+  if(cur>0) dimPrev(STEPS[cur-1]);
+  applyStep(STEPS[cur],true);
+  q('ti-'+STEPS[cur].id).classList.add('active');
+  q('stepLabel').textContent=STEPS[cur].label;
+  q('stepLabel').classList.add('active');
+}
+
+function finish(){
+  playing=false; clearInterval(timer);
+  STEPS.forEach(s=>q(s.path).classList.remove('animated'));
+  const last=STEPS[STEPS.length-1];
+  q('ti-'+last.id).classList.remove('active');
+  q('ti-'+last.id).classList.add('done');
+  q('btnPlay').textContent='▶ Reiniciar';
+  q('btnPlay').classList.remove('running');
+  q('stepLabel').textContent='✓ Pipeline completo';
+}
+
+q('btnPlay').addEventListener('click',()=>{
+  if(!playing){
+    if(cur>=STEPS.length-1){ resetAll(); cur=-1; }
+    playing=true;
+    q('btnPlay').textContent='⏸ Pausar';
+    q('btnPlay').classList.add('running');
+    timer=setInterval(advance,interval);
+    advance();
+  } else {
+    playing=false; clearInterval(timer);
+    q('btnPlay').textContent='▶ Continuar';
+    q('btnPlay').classList.remove('running');
+  }
+});
+
+q('btnReset').addEventListener('click',()=>{
+  clearInterval(timer); playing=false; cur=-1;
+  resetAll();
+  q('btnPlay').textContent='▶ Iniciar';
+  q('btnPlay').classList.remove('running');
+});
+
+q('speedRange').addEventListener('input',function(){
+  const v=parseFloat(this.value);
+  q('speedVal').textContent='×'+v.toFixed(1);
+  interval=Math.round(2000/v);
+  if(playing){ clearInterval(timer); timer=setInterval(advance,interval); }
+});
+
+STEPS.forEach((s,idx)=>{
+  q('ti-'+s.id).addEventListener('click',()=>{
+    clearInterval(timer); playing=false;
+    resetAll(); cur=-1;
+    for(let i=0;i<=idx;i++){ cur=i; applyStep(STEPS[i],true); q('ti-'+STEPS[i].id).classList.add('active'); }
+    for(let i=0;i<idx;i++) dimPrev(STEPS[i]);
+    q('stepLabel').textContent=s.label;
+    q('stepLabel').classList.add('active');
+    q('btnPlay').textContent='▶ Continuar';
+    q('btnPlay').classList.remove('running');
+  });
+});
+</script>
+</body>
+</html>
